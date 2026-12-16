@@ -30,11 +30,7 @@ defmodule BotArmySummoner.Application do
   end
 
   defp maybe_add_repo(children) do
-    if @env == :test do
-      children
-    else
-      [{BotArmySummoner.Repo, []} | children]
-    end
+    children
   end
 
   defp maybe_add_pulse_publisher(children) do
@@ -49,10 +45,7 @@ defmodule BotArmySummoner.Application do
     if @env == :test do
       children
     else
-      # Bot-specific workers and pollers go here (GenServers that do async work)
-      # Examples: Scheduler, Poller, Watcher
-      # Pattern: gated with if @env == :test to prevent long-running processes in test
-      children
+      [{BotArmySummoner.NATS.Consumer, []} | children]
     end
   end
 end
