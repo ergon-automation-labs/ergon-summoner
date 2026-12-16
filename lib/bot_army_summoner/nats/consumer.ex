@@ -23,9 +23,16 @@ defmodule BotArmySummoner.NATS.Consumer do
 
   # Register subjects with their metadata for runtime discovery
   @subjects [
-    # Add your subjects here:
-    # %{subject: "example.task.list", type: :request_reply, description: "List tasks"},
-    # %{subject: "example.event.>", type: :subscribe, description: "Example events"}
+    %{
+      subject: "intelligence.signals.sovereign",
+      type: :subscribe,
+      description: "Sovereign alerts from the Sieve"
+    },
+    %{
+      subject: "intelligence.proposals",
+      type: :request,
+      description: "Publish summoning proposal"
+    }
   ]
 
   def start_link(opts) do
@@ -54,7 +61,7 @@ defmodule BotArmySummoner.NATS.Consumer do
 
         subscriptions =
           [
-            # Add your subjects here
+            "intelligence.signals.sovereign"
           ]
           |> Enum.map(fn subject ->
             case Gnat.sub(conn, self(), subject) do
@@ -151,8 +158,34 @@ defmodule BotArmySummoner.NATS.Consumer do
 
   # Message routing
   defp route_message(message, topic) do
-    # Route decoded messages to appropriate handlers
-    Logger.debug("Routing message from #{topic}")
+    if topic == "intelligence.signals.sovereign" do
+      process_summoning(message)
+    else
+      Logger.debug("No handler for topic: #{topic}")
+    end
+  end
+
+  defp process_summoning(signal) do
+    Logger.info("Sovereign Signal received! Summoning proposal...")
+
+    case BotArmySummoner.ProposalGenerator.generate(signal) do
+      {:ok, proposal} ->
+        publish_proposal(proposal)
+
+      {:error, reason} ->
+        Logger.error("Summoning failed: #{inspect(reason)}")
+    end
+  end
+
+  defp publish_proposal(proposal) do
+    case GenServer.call(BotArmyLibraryRuntime.NATS.Connection, :get_connection) do
+      {:ok, conn} ->
+        Gnat.pub(conn, "intelligence.proposals", Jason.encode!(proposal))
+        Logger.info("Published Proposal: #{proposal["proposal_id"]} - #{proposal["title"]}")
+
+      {:error, reason} ->
+        Logger.error("Could not publish proposal: #{inspect(reason)}")
+    end
   end
 
   # Request/reply handlers
